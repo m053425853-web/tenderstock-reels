@@ -48,7 +48,7 @@ export async function makeVideo(photos: string[], text: { title: string; price: 
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const ctx = canvas.getContext("2d")!;
   ctx.direction = rtl ? "rtl" : "ltr";
-  const title = wrap(ctx, text.title, W - 110, 4);
+  const title = wrap(ctx, text.title, W - 110, 3);
   if (!title) return null;
   const slide = 2.6, seconds = Math.max(6, imgs.length * slide + 1.4);
   const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
@@ -59,30 +59,31 @@ export async function makeVideo(photos: string[], text: { title: string; price: 
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise<Blob>((r) => (rec.onstop = () => r(new Blob(chunks, { type: rec.mimeType }))));
-  const split = H * 0.62, x = rtl ? W - 55 : 55;
+  // Text sits above the photo, because the feed card covers the lower part of the video
+  const split = H * 0.46, room = H - split, x = rtl ? W - 55 : 55;
   const draw = (t: number) => {
     const n = Math.floor(t / slide), p = (t % slide) / slide, img = imgs[n % imgs.length];
     ctx.fillStyle = look.bg;
     ctx.fillRect(0, 0, W, H);
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, W, split); ctx.clip();
-    const k = Math.max(W / img.width, split / img.height) * (1.03 + p * 0.09), enter = Math.min(1, p * 7), off = n && t > 0.1 ? (1 - enter) * W * (rtl ? -1 : 1) : 0;
-    if (off) { const prev = imgs[(n - 1) % imgs.length], pk = Math.max(W / prev.width, split / prev.height) * 1.12; ctx.drawImage(prev, (W - prev.width * pk) / 2, (split - prev.height * pk) / 2, prev.width * pk, prev.height * pk); }
-    ctx.drawImage(img, (W - img.width * k) / 2 + off, (split - img.height * k) / 2, img.width * k, img.height * k);
+    ctx.beginPath(); ctx.rect(0, split, W, room); ctx.clip();
+    const k = Math.max(W / img.width, room / img.height) * (1.03 + p * 0.09), enter = Math.min(1, p * 7), off = n && t > 0.1 ? (1 - enter) * W * (rtl ? -1 : 1) : 0;
+    if (off) { const prev = imgs[(n - 1) % imgs.length], pk = Math.max(W / prev.width, room / prev.height) * 1.12; ctx.drawImage(prev, (W - prev.width * pk) / 2, split + (room - prev.height * pk) / 2, prev.width * pk, prev.height * pk); }
+    ctx.drawImage(img, (W - img.width * k) / 2 + off, split + (room - img.height * k) / 2, img.width * k, img.height * k);
     ctx.restore();
     const rise = (delay: number) => { const e = Math.min(1, Math.max(0, (t - delay) * 3)); return (1 - e) ** 3 * 60; };
     ctx.textAlign = rtl ? "right" : "left";
     ctx.fillStyle = look.ink;
     ctx.font = `800 ${title.size}px "Rubik Variable", sans-serif`;
-    let y = split + title.size + 30;
+    let y = 165 + title.size;
     for (const l of title.lines) { ctx.fillText(l, x, y + rise(0.1)); y += title.size * 1.12; }
     ctx.font = '500 34px "Rubik Variable", sans-serif';
-    ctx.fillText(text.facts, x, Math.min(y + 14, H - 130) + rise(0.35), W - 110);
+    ctx.fillText(text.facts, x, y + 4 + rise(0.35), W - 110);
     if (text.price) {
       ctx.font = '800 64px "Rubik Variable", sans-serif';
       const w = Math.min(ctx.measureText(text.price).width, W - 170) + 56, pop = Math.min(1, Math.max(0.01, (t - 0.6) * 4));
       ctx.save();
-      ctx.translate(rtl ? W - 55 - w / 2 : 55 + w / 2, H - 70); ctx.scale(pop, pop);
+      ctx.translate(rtl ? W - 55 - w / 2 : 55 + w / 2, split); ctx.scale(pop, pop);
       ctx.fillStyle = look.accent; ctx.fillRect(-w / 2, -48, w, 96);
       ctx.fillStyle = style === "flash" ? "#fff" : "#14100d"; ctx.textAlign = "center"; ctx.fillText(text.price, 0, 23, w - 40);
       ctx.restore();
