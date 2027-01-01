@@ -6,23 +6,32 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node tests/logic.test.mts"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^6.0.1",
     "@supabase/supabase-js": "2.121.0",
+    "d3-geo": "^3.1.2",
     "lucide-react": "^1.98.0",
     "motion": "^15.1.0",
     "next": "16.5.3",
+    "papaparse": "^5.7.2",
     "posthog-js": "^1.469.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.35",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/d3-geo": "^3.1.1",
     "@types/node": "20.19.43",
+    "@types/papaparse": "^5.5.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/topojson-client": "^3.1.5",
     "axe-core": "^4.14.1",
     "eslint": "10.17.0",
     "eslint-config-next": "16.5.3",

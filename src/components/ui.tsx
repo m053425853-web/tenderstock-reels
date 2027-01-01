@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { countries, countryName } from "@/lib/i18n";
+import { explain } from "@/lib/errors";
 import { useApp } from "./session";
 import { LegalLinks } from "./shell";
 
@@ -61,7 +62,7 @@ export function useAction() {
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
-    try { await fn(); } catch (e) { console.error(e); toast("failed"); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { console.error(e); toast(explain(e)); } finally { setBusy(false); }
   };
   return [busy, run] as const;
 }

@@ -11,6 +11,7 @@ export function Login() {
   const { t, lang, profile, recovering, reload } = useApp(), router = useRouter();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login"), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [busy, run] = useAction();
 
+  useEffect(() => { if (new URLSearchParams(location.search).has("join")) setMode("signup"); }, []);
   useEffect(() => {
     if (!profile || recovering) return;
     const next = new URLSearchParams(location.search).get("next") ?? "";
@@ -28,7 +29,8 @@ export function Login() {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) setMsg({ ok: false, text: explain(error.code, error.status) });
       } else if (mode === "signup") {
-        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/${lang}/profile`, data: { display_name: f.get("name"), role: f.get("role"), locale: lang, terms: TERMS_VERSION } } });
+        const invite = sessionStorage.getItem("invite");
+        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/${lang}/profile`, data: { display_name: f.get("name"), role: f.get("role"), locale: lang, terms: TERMS_VERSION, ...(invite ? { invite } : {}) } } });
         if (error) setMsg({ ok: false, text: explain(error.code, error.status) }); else if (!data.session) setMsg({ ok: true, text: t.checkMail });
       } else {
         const { error } = await auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/${lang}/login` });

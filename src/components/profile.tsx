@@ -15,7 +15,7 @@ export function ProfilePage() {
   return (
     <Private title={t.profile}>
       <div className="who"><div><b>{company?.name ?? profile?.display_name}</b><span dir="ltr">{email}</span></div><button className="btn ghost" onClick={() => db().auth.signOut()}>{t.logout}</button></div>
-      <div className="quick"><Link className="btn ghost" href={`/${lang}/my`}>{t.mine}</Link><Link className="btn ghost" href={`/${lang}/insights`}>{t.market}</Link>{profile?.role === "admin" && <Link className="btn ghost" href={`/${lang}/admin`}>{t.admin}</Link>}</div>
+      <div className="quick"><Link className="btn ghost" href={`/${lang}/my`}>{t.area}</Link><Link className="btn ghost" href={`/${lang}/insights`}>{t.market}</Link>{profile?.role === "admin" && <Link className="btn ghost" href={`/${lang}/admin`}>{t.admin}</Link>}</div>
       <div className="only-mobile prefs-row"><Languages /><ThemeSwitch /></div>
       {profile && <CompanyForm key={company?.id ?? "new"} company={company} />}
       {prefs && <PrefsForm key={JSON.stringify(prefs)} prefs={prefs} />}
@@ -79,9 +79,9 @@ function CompanyForm({ company: c }: { company: Company | null }) {
       <h2>{t.companyProfile}</h2>
       {c ? <p className="trust">{c.is_verified ? <><BadgeCheck aria-hidden /> {t.verified}</> : t.notVerified} · {num(deals, lang)} {t.dealsDone}</p> : <p className="hint">{t.needCompany}</p>}
       <Input label={t.companyName} name="name" defaultValue={c?.name} required minLength={2} maxLength={200} autoComplete="organization" />
-      <div className="row"><Select label={t.kind} value={kind} onChange={(e) => setKind(e.target.value)} options={[["supplier", t.supplier], ["institution", t.institution], ["company", t.company]]} /><Select label={t.country} name="country" defaultValue={c?.country_code ?? "IL"} options={countries} /><Input label={t.city} name="city" defaultValue={c?.city ?? ""} required={kind === "institution"} /></div>
+      <div className="row"><Select label={t.kind} value={kind} onChange={(e) => setKind(e.target.value)} options={[["supplier", t.supplier], ["institution", t.institution], ["company", t.company], ["private", t.private]]} /><Select label={t.country} name="country" defaultValue={c?.country_code ?? "IL"} options={countries} /><Input label={t.city} name="city" defaultValue={c?.city ?? ""} required={kind === "institution"} /></div>
       {kind === "institution" && <div className="row" key={inst ? "loaded" : "blank"}><Input label={t.stream} name="stream" defaultValue={inst?.stream ?? ""} /><Input label={t.kashrut} name="kashrut" defaultValue={inst?.kashrut ?? ""} /><Input label={t.headcount} name="headcount" type="number" min="1" defaultValue={inst?.headcount ?? ""} /></div>}
-      <Chips label={t.categories} options={categories.map((x) => [x.slug, x.names[lang]])} value={cats} onChange={setCats} />
+      <Chips label={t.categories} options={categories.filter((x) => !x.auction).map((x) => [x.slug, x.names[lang]])} value={cats} onChange={setCats} />
       <CountryPicker label={t.countries} value={cts} onChange={setCts} />
       <Area label={t.capabilities} name="capabilities" defaultValue={c?.capabilities ?? ""} maxLength={2000} />
       <Input label={t.certs} name="certs" defaultValue={c?.certifications.join(", ")} />
@@ -106,7 +106,7 @@ function PrefsForm({ prefs: p }: { prefs: Prefs }) {
       run(async () => { must(await db().from("user_preferences").update({ types, categories: cats, countries: cts, channels: chs, price_min: n("min"), price_max: n("max"), currency: f.get("currency") }).eq("user_id", profile!.id)); await reload(); toast("savedOk"); });
     }}>
       <h2>{t.matchPrefs}</h2><p className="hint">{t.matchHint}</p>
-      <Chips label={t.kind} options={[["stock", t.stock], ["tender", t.tender], ["group", t.group]]} value={types} onChange={setTypes} />
+      <Chips label={t.kind} options={[["stock", t.stock], ["tender", t.tender], ["group", t.group], ["auction", t.auction]]} value={types} onChange={setTypes} />
       <Chips label={t.categories} options={categories.map((c) => [c.slug, c.names[lang]])} value={cats} onChange={setCats} />
       <CountryPicker label={t.country} value={cts} onChange={setCts} />
       <div className="row"><Input label={t.min} name="min" type="number" min="0" defaultValue={p.price_min ?? ""} /><Input label={t.max} name="max" type="number" min="0" defaultValue={p.price_max ?? ""} /><Select label={t.currency} name="currency" defaultValue={p.currency} options={currencies.map((c) => [c, c])} /></div>

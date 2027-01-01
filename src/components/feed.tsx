@@ -4,6 +4,7 @@ import { domAnimation, LazyMotion, m, MotionConfig } from "motion/react";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { db } from "@/lib/supabase";
 import type { Listing, ListingType } from "@/lib/types";
+import { auctionFields } from "./auction";
 import { Card, CardSkeleton } from "./card";
 import { useApp } from "./session";
 import { LegalLinks } from "./shell";
@@ -61,7 +62,7 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
 
   // Live progress on group tenders
   useEffect(() => {
-    const ch = db().channel("groups").on("postgres_changes", { event: "UPDATE", schema: "public", table: "group_tenders" }, (e) =>
+    const ch = db().channel("feed-live").on("postgres_changes", { event: "UPDATE", schema: "public", table: "auctions" }, (e) => setItems((old) => old.map((o) => (o.id === e.new.listing_id ? { ...o, ...auctionFields(e.new) } : o)))).on("postgres_changes", { event: "UPDATE", schema: "public", table: "group_tenders" }, (e) =>
       setItems((old) => old.map((o) => o.id === e.new.listing_id ? { ...o, current_quantity: e.new.current_quantity, participants_count: e.new.participants_count, bidding_open: e.new.bidding_open } : o))).subscribe();
     return () => { db().removeChannel(ch); };
   }, []);
@@ -74,7 +75,7 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
     <LazyMotion features={domAnimation}><MotionConfig reducedMotion="user"><div className="feed-wrap">
       <header className="feed-bar">
         <div className="tabs" role="group" aria-label={t.kind}>
-          {(["", "stock", "tender", "group"] as const).map((k) => <button key={k} aria-pressed={f.type === k} onClick={() => apply({ ...f, type: k })}>{k === "group" ? t.groupTab : k ? t[k] : t.all}</button>)}
+          {(["", "stock", "tender", "group", "auction"] as const).map((k) => <button key={k} aria-pressed={f.type === k} onClick={() => apply({ ...f, type: k })}>{k === "group" ? t.groupTab : k === "auction" ? t.auctionTab : k ? t[k] : t.all}</button>)}
         </div>
         <button className="icon" aria-label={`${t.filters}${count ? ` (${count})` : ""}`} onClick={() => { setDraft(f); setOpen(true); }}><SlidersHorizontal />{count > 0 && <b className="dot">{count}</b>}</button>
       </header>
@@ -83,7 +84,7 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
         <h1 className="sr">{t.tagline}</h1>
         {items.map((it, i) => <div className="slot" data-i={i} key={it.id}>{Math.abs(i - active) < 3 && (
           <m.div className="stage" initial={false} animate={{ scale: i === active ? 1 : 0.94, borderRadius: i === active ? 0 : 28 }} transition={{ type: "spring", stiffness: 260, damping: 30 }}>
-            <Card item={it} active={i === active} onChange={() => load(f, 0)} />
+            <Card item={it} active={i === active} onChange={() => it.type !== "auction" && load(f, 0)} />
           </m.div>
         )}</div>)}
         {state === "loading" && <div className="slot"><CardSkeleton /></div>}

@@ -2,32 +2,32 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, ChartNoAxesColumn, LayoutList, MessageCircle, Moon, Play, Plus, ShieldCheck, Sun, User } from "lucide-react";
+import { Bell, ChartNoAxesColumn, Compass, LayoutList, MessageCircle, Moon, Play, Plus, ShieldCheck, Sun, User } from "lucide-react";
 import { locales, dictionaries } from "@/lib/i18n";
 import { useApp } from "./session";
 
 export function Nav() {
   const { lang, t, unread, profile } = useApp(), path = usePathname();
   const items = [
-    ["", t.feed, Play], ["/messages", t.chat, MessageCircle], ["/new", t.add, Plus], ["/notifications", t.alerts, Bell], ["/profile", t.profile, User],
-    ["/my", t.mine, LayoutList], ["/insights", t.market, ChartNoAxesColumn], ...(profile?.role === "admin" ? [["/admin", t.admin, ShieldCheck] as const] : []),
+    ["", t.feed, Play], ["/discover", t.discover, Compass], ["/new", t.add, Plus], ["/messages", t.chat, MessageCircle], ["/my", t.personal, LayoutList],
+    ["/notifications", t.alerts, Bell], ["/profile", t.profile, User], ["/insights", t.market, ChartNoAxesColumn], ...(profile?.role === "admin" ? [["/admin", t.admin, ShieldCheck] as const] : []),
   ] as const;
   return (
     <nav className="nav" aria-label={t.menu}>
       <Link href={`/${lang}`} className="brand" dir="ltr">TenderStock<span>Reels</span></Link>
       {items.map(([href, label, Icon], i) => (
         <Link key={href} href={`/${lang}${href}`} className={`nav-i${i > 4 ? " more" : ""}${href === "/new" ? " post" : ""}`} aria-current={path === `/${lang}${href}` ? "page" : undefined}>
-          <span className="nav-ic"><Icon aria-hidden />{href === "/notifications" && unread > 0 && <b className="dot">{unread > 9 ? "9+" : unread}</b>}</span>{label}
+          <span className="nav-ic"><Icon aria-hidden />{(href === "/notifications" || href === "/my") && unread > 0 && <b className={`dot${href === "/my" ? " only-mobile" : ""}`}>{unread > 9 ? "9+" : unread}</b>}</span>{label}
         </Link>
       ))}
-      <div className="rail-end"><ThemeSwitch /><Languages /><LegalLinks /></div>
+      <div className="rail-end"><ThemeSwitch /><Languages /><LegalLinks rail /></div>
     </nav>
   );
 }
 
-export function LegalLinks() {
+export function LegalLinks({ rail }: { rail?: boolean }) {
   const { lang, t } = useApp();
-  return <nav className="legal-links" aria-label={t.siteInfo}><Link href={`/${lang}/terms`}>{t.terms}</Link><Link href={`/${lang}/privacy`}>{t.privacy}</Link><Link href={`/${lang}/contact`}>{t.contact}</Link></nav>;
+  return <nav className="legal-links" aria-label={rail ? `${t.siteInfo} (${t.menu})` : t.siteInfo}><Link href={`/${lang}/terms`}>{t.terms}</Link><Link href={`/${lang}/privacy`}>{t.privacy}</Link><Link href={`/${lang}/contact`}>{t.contact}</Link></nav>;
 }
 
 export function ThemeSwitch() {

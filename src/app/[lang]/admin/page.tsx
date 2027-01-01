@@ -1,1 +1,1 @@
-export { Admin as default } from "@/components/activity";
+export { Admin as default } from "@/components/admin";

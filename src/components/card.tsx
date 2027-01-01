@@ -2,14 +2,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, BadgeCheck, Bookmark, BookOpen, Building2, Car, Cpu, Factory, Flag, Hammer, HeartPulse, Ellipsis, Info, Leaf, MapPin, Package, Share2, Shirt, Sofa, Users, UtensilsCrossed, Zap, Briefcase, MonitorSmartphone, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Bookmark, BookOpen, Boxes, Building2, Car, CarFront, Clock3, Gem, House, Cpu, Factory, Flag, Hammer, HeartPulse, Ellipsis, Info, Leaf, MapPin, Package, Share2, Shirt, Sofa, Users, UtensilsCrossed, Zap, Briefcase, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { countryName, currencies, date, money, num } from "@/lib/i18n";
 import { db } from "@/lib/supabase";
 import { isVideo, type Listing } from "@/lib/types";
+import { AuctionSheet } from "./auction";
 import { useApp } from "./session";
 import { Area, Input, must, Select, Sheet, useAction } from "./ui";
 
-const ART: Record<string, LucideIcon> = { electronics: Cpu, textile: Shirt, food: UtensilsCrossed, construction: Hammer, home: Sofa, industrial: Factory, medical: HeartPulse, services: Briefcase, other: Package, it: MonitorSmartphone, energy: Zap, transport: Car, education: BookOpen, environment: Leaf };
+export const ART: Record<string, LucideIcon> = { vehicles: CarFront, property: House, special: Gem, antiques: Clock3, surplus: Boxes, electronics: Cpu, textile: Shirt, food: UtensilsCrossed, construction: Hammer, home: Sofa, industrial: Factory, medical: HeartPulse, services: Briefcase, other: Package, it: MonitorSmartphone, energy: Zap, transport: Car, education: BookOpen, environment: Leaf };
 
 function useLeft(until: string | null | undefined) {
   const [now, setNow] = useState(0);
@@ -61,7 +62,7 @@ function Media({ item, active }: { item: Listing; active: boolean }) {
 
 export function Card({ item, active = true, full = false, preview = false, onChange }: { item: Listing; active?: boolean; full?: boolean; preview?: boolean; onChange?: () => void }) {
   const { t, lang, cat, saved, interests, profile, company, needLogin, needCompany, toast, reload } = useApp(), router = useRouter();
-  const [sheet, setSheet] = useState<null | "bid" | "join" | "report" | "more">(null);
+  const [sheet, setSheet] = useState<null | "bid" | "join" | "report" | "more" | "auction">(null);
   const [city, setCity] = useState(0);
   const [busy, run] = useAction();
   const Art = ART[item.category ?? "other"] ?? Package;
@@ -69,6 +70,8 @@ export function Card({ item, active = true, full = false, preview = false, onCha
   const isSaved = saved.has(item.id), thread = interests.get(item.id), own = !!company && company.id === item.company_id;
   const place = [item.city ?? item.location, item.country_code === "UN" ? "UN" : countryName(item.country_code, lang)].filter(Boolean).join(", ");
   const pct = item.target_quantity ? Math.min(100, Math.round(((item.current_quantity ?? 0) / item.target_quantity) * 100)) : 0;
+  const isAuction = item.type === "auction", auctionOver = isAuction && (!!item.closed_at || item.status !== "active");
+  const variants = item.variants ?? [], specs = item.specs ?? {}, sizeOf = (v: (typeof variants)[number]) => v.eu ?? v.us ?? v.size ?? "";
   const isGroup = item.type === "group", joining = isGroup && !item.bidding_open;
   const dir = (l: string) => (["he", "ar", "fa", "ur"].includes(l) ? "rtl" : "ltr");
   const unit = item.unit ? ` ${item.unit}` : "";
@@ -93,10 +96,11 @@ export function Card({ item, active = true, full = false, preview = false, onCha
     if (navigator.share) await navigator.share({ title, url }).catch(() => {});
     else { await navigator.clipboard.writeText(url); toast("copied"); }
   };
-  const open = (s: "bid" | "join") => !needLogin() && !needCompany() && setSheet(s);
+  const open = (s: "bid" | "join" | "auction") => !needLogin() && !needCompany() && setSheet(s);
 
   const cta = own || preview ? null
     : item.type === "stock" ? (thread ? <button className="cta" onClick={() => router.push(`/${lang}/messages?t=${thread}`)}>{t.openChat}</button> : <button className="cta" disabled={busy} onClick={interest}>{t.interested}</button>)
+    : isAuction ? (auctionOver ? null : <button className="cta" onClick={() => open("auction")}>{t.placeBid}</button>)
     : item.source_url ? <a className="cta" href={item.source_url} target="_blank" rel="noopener noreferrer">{t.submitSource} <ArrowUpRight aria-hidden /></a>
     : joining ? <button className="cta" onClick={() => open("join")}>{t.join}</button>
     : <button className="cta" onClick={() => open("bid")}>{t.submitBid}</button>;
@@ -112,10 +116,13 @@ export function Card({ item, active = true, full = false, preview = false, onCha
       </div>
       <div className="card-body">
         {item.type === "tender" && item.deadline && <Countdown until={item.deadline} label={t.toSubmit} />}
+        {isAuction && item.ends_at && <Countdown until={item.ends_at} label={t.toClose} />}
         {isGroup && item.join_deadline && <Countdown until={(joining ? item.join_deadline : item.deadline)!} label={joining ? t.toJoin : t.toSubmit} />}
         <h2 data-len={title.length > 130 ? "xl" : title.length > 65 ? "l" : undefined} dir={dir(translated ? lang : item.language)} lang={translated ? lang : item.language}>{full || preview ? title : <Link href={`/${lang}/listing/${item.id}`}>{title}</Link>}</h2>
         {translated && <p className="orig" dir={dir(item.language)} lang={item.language}>{item.title}</p>}
         {item.type === "stock" && <p className="price">{item.price !== null && item.currency ? <bdi>{money(item.price, item.currency, lang)}</bdi> : t.askPrice}</p>}
+        {isAuction && item.currency && <p className="price"><small>{item.bids_count ? `${t.topBid} · ${num(item.bids_count, lang)} ${t.bidsN}` : t.startPrice}</small><bdi key={item.current_price}>{money(item.current_price ?? item.start_price ?? item.price ?? 0, item.currency, lang)}</bdi></p>}
+        {variants.length > 0 && !full && <p className="sizes">{t.sizes} <bdi>{[...new Set(variants.map(sizeOf).filter(Boolean))].slice(0, 8).join(" · ")}</bdi></p>}
         {isGroup && (
           <div className="progress">
             <div className="bar" role="progressbar" aria-label={t.targetQty} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>
@@ -126,12 +133,18 @@ export function Card({ item, active = true, full = false, preview = false, onCha
           {(item.publisher || item.company_name) && <li><Building2 aria-hidden size={18} /><bdi>{item.publisher ?? item.company_name}</bdi>{item.is_verified && <BadgeCheck size={18} aria-label={t.verified} />}</li>}
           <li><MapPin aria-hidden size={18} />{place}</li>
           {item.type === "stock" && item.quantity !== null && <li><Package aria-hidden size={18} /><bdi>{num(item.quantity, lang)}{unit}</bdi></li>}
+          {specs.unit_price && item.currency && <li><bdi>{money(specs.unit_price, item.currency, lang)}</bdi> {t.perUnit}</li>}
           {item.type === "tender" && item.price !== null && item.currency && <li>{t.estValue} <b><bdi>{money(item.price, item.currency, lang)}</bdi></b></li>}
           {(item.stream || item.kashrut) && <li>{[item.stream, item.kashrut].filter(Boolean).join(", ")}</li>}
         </ul>
         {full && (
           <dl className="more-info">
             {desc && <div><dt>{t.description}</dt><dd dir="auto" lang={item.t_description ? lang : item.language}>{desc}</dd></div>}
+            {specs.color && <div><dt>{t.color}</dt><dd>{specs.color}</dd></div>}
+            {specs.composition && <div><dt>{t.f_comp}</dt><dd dir="auto">{specs.composition}</dd></div>}
+            {specs.origin && <div><dt>{t.f_origin}</dt><dd>{specs.origin}</dd></div>}
+            {isAuction && !!item.deposit_amount && item.currency && <div><dt>{t.deposit}</dt><dd>{money(item.deposit_amount, item.currency, lang)}. {t.depositHint}</dd></div>}
+            {item.seller_terms && <div><dt>{t.sellerTerms}</dt><dd dir="auto">{item.seller_terms}</dd></div>}
             {item.category && <div><dt>{t.category}</dt><dd>{cat(item.category)}</dd></div>}
             {item.deadline && <div><dt>{item.type === "stock" ? t.validUntil : t.deadline}</dt><dd>{date(item.deadline, lang)}</dd></div>}
             {item.urgency_reason && <div><dt>{t.urgencyReason}</dt><dd dir="auto">{item.urgency_reason}</dd></div>}
@@ -139,6 +152,8 @@ export function Card({ item, active = true, full = false, preview = false, onCha
             {item.source && <div><dt>{t.publisher}</dt><dd>{item.publisher} ({item.source})</dd></div>}
           </dl>
         )}
+        {full && variants.length > 0 && <div className="table-wrap" tabIndex={0} role="region" aria-label={t.sizes}><table><thead><tr>{variants.some((v) => v.us) && <th>US</th>}{variants.some((v) => v.eu) && <th>EU</th>}{variants.some((v) => v.size) && <th>{t.f_size}</th>}<th>{t.quantity}</th>{variants.some((v) => v.upc) && <th>{t.f_upc}</th>}</tr></thead>
+          <tbody>{variants.map((v, i) => <tr key={i}>{variants.some((x) => x.us) && <td>{v.us}</td>}{variants.some((x) => x.eu) && <td>{v.eu}</td>}{variants.some((x) => x.size) && <td>{v.size}</td>}<td>{num(v.qty, lang)}</td>{variants.some((x) => x.upc) && <td dir="ltr">{v.upc}</td>}</tr>)}</tbody></table></div>}
         {cta}
       </div>
       {!preview && (
@@ -156,6 +171,7 @@ export function Card({ item, active = true, full = false, preview = false, onCha
           </ul>
         </Sheet>
       )}
+      {sheet === "auction" && <AuctionSheet item={item} onClose={() => { setSheet(null); onChange?.(); }} />}
       {sheet === "bid" && <BidSheet item={item} onClose={() => setSheet(null)} />}
       {sheet === "join" && <JoinSheet item={item} onClose={() => { setSheet(null); onChange?.(); }} />}
       {sheet === "report" && (

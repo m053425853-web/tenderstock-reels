@@ -17,6 +17,10 @@ npm run dev
 - `supabase/migrations`: tables, access rules, business logic and schedules.
 - `supabase/functions/agents`: collects tenders (TED, mr.gov.il), translates, sends alerts. Schedules run from pg_cron.
 
+- `src/lib/import.ts`: reads Excel and CSV stock lists. `src/lib/assistant.ts`: keyword rules behind the admin assistant. `npm test` covers both.
+- `src/lib/outreach.ts`: invitation text and CSV export. Organisations come from data.gov.il on an admin's request.
+- `auction_limits` table: the highest amount per category, for verified and unverified sellers. Edit it in Supabase to change the limits.
+
 ## Optional keys
 
 Supabase, Edge Functions, Secrets:

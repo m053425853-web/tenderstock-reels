@@ -11,8 +11,14 @@ export async function getFeed(args: Record<string, unknown>): Promise<Listing[] 
   return error ? null : (data as Listing[]);
 }
 export async function getCategories(): Promise<Category[]> {
-  const { data, error } = await db().from("categories").select("slug,names").order("slug");
+  const { data, error } = await db().from("categories").select("slug,names,auction").order("slug");
   if (error) throw error; // the result is cached, so an empty list must not stand in for a failure
+  return data;
+}
+export type DiscoverData = { hot: Listing[]; closing: Listing[]; map: { country_code: string; n: number }[] };
+export async function getDiscover(lang: string): Promise<DiscoverData | null> {
+  const { data, error } = await db().rpc("discover", { p_lang: lang });
+  if (error) console.error("discover failed:", error.message);
   return data;
 }
 export async function getMarket() {

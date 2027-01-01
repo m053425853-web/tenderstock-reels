@@ -144,7 +144,7 @@ async function collect() {
     ["mr_gov_il", async () => store(await mrGov())],
   ];
   for (const [name, run] of sources) {
-    try { stats[name] = await run(); } catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
+    try { stats[name] = await run((args ?? {}) as never); } catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
   }
   return { stats, errors };
 }
@@ -209,6 +209,51 @@ async function linkTelegram(api: string) {
   return linked;
 }
 
+// Organisation lists from the official open-data API of the Israeli government. Runs only when an admin asks, in small batches.
+// The results hold names, towns and fields of activity, and no personal contact details.
+async function leads(args: { source?: string; q?: string; city?: string; n?: number; category?: string; kind?: string }) {
+  const n = Math.min(Math.max(Number(args.n) || 20, 1), 100), edu = args.source === "education";
+  const filters: Record<string, string> = edu ? { TEUR_STATUS: "פעיל" } : { "סטטוס חברה": "פעילה" };
+  if (args.city) filters[edu ? "ISV_SHEM_ISHUV" : "שם עיר"] = args.city;
+  const u = new URL("https://data.gov.il/api/3/action/datastore_search");
+  u.search = new URLSearchParams({ resource_id: edu ? "2055063b-93e8-4d6a-b2c5-c253d18c0cf6" : "f004176c-b85f-4542-8901-7b3176f9a054", limit: String(Math.min(n * 4, 400)), filters: JSON.stringify(filters), ...(args.q ? { q: args.q } : {}) }).toString();
+  const r = await fetch(u, { headers: UA });
+  if (!r.ok) throw new Error(`data.gov.il ${r.status}`);
+  const records = ((await r.json()).result?.records ?? []) as Record<string, unknown>[];
+  const s = (v: unknown) => String(v ?? "").replace(/~/g, '"').replace(/\s+/g, " ").trim();
+  let added = 0;
+  for (const x of records) {
+    if (added >= n) break;
+    if (!edu && (s(x["תת סטטוס"]).includes("מחיקה") || s(x["תת סטטוס"]).includes("פירוק"))) continue;
+    const row = edu
+      ? { org_name: s(x.SHEM_MOSAD), kind: "institution", city: s(x.ISV_SHEM_ISHUV), address: null, about: [x.TEUR_SHLAV_HINUH, x.TEUR_PIKOH1, x.TEUR_TAT_SUG_MISGERET].map(s).filter(Boolean).join(", "), source: "data.gov.il/education", source_ref: s(x.SEMEL_MOSAD), category: args.category ?? null }
+      : { org_name: s(x["שם חברה"]), kind: args.kind ?? "supplier", city: s(x["שם עיר"]), address: [x["שם רחוב"], x["מספר בית"]].map(s).filter((v) => v && v !== "00").join(" ") || null, about: s(x["תאור חברה"]) || null, source: "data.gov.il/companies", source_ref: s(x["מספר חברה"]), category: args.category ?? null };
+    if (row.org_name.length < 2) continue;
+    const ins = await sql`insert into public.leads ${sql(row)} on conflict (source, source_ref) do nothing returning id`;
+    added += ins.length;
+  }
+  return { stats: { found: records.length, added }, errors: [] };
+}
+
+// Sends only messages that an admin approved (status 'ready'): one per organisation, 30 a day at most.
+async function outreach() {
+  const key = env("RESEND_API_KEY"), from = env("MAIL_FROM");
+  if (!key || !from) return { stats: { skipped: "RESEND_API_KEY and MAIL_FROM are not set" }, errors: [] };
+  const [{ sent: today }] = await sql`select count(*)::int sent from public.leads where sent_at > now() - interval '24 hours' and channel = 'email'`;
+  const rows = await sql`select id, email, subject, body, token, language from public.leads where status = 'ready' and sent_at is null and email is not null order by created_at limit ${Math.max(0, 30 - today)}`;
+  const errors: string[] = []; let sent = 0;
+  for (const l of rows) {
+    const stop = `${SITE}/${l.language}/unsubscribe?t=${l.token}`;
+    if (!l.body.includes(stop)) { await sql`update public.leads set status = 'new', error = 'removal link is missing' where id = ${l.id}`; continue; }
+    // Marked first, so a crash can never lead to a second message
+    await sql`update public.leads set status = 'sent', sent_at = now(), channel = 'email', error = null where id = ${l.id}`;
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to: l.email, subject: l.subject, text: l.body, headers: { "List-Unsubscribe": `<${stop}>` } }) });
+    if (r.ok) sent++; else { errors.push(`email ${r.status}`); await sql`update public.leads set error = ${`Resend ${r.status}`} where id = ${l.id}`; }
+    await new Promise((res) => setTimeout(res, 600));
+  }
+  return { stats: { sent, waiting: rows.length - sent }, errors };
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const OPEN: Record<string, [string, string]> = { he: ["לצפייה באתר", "שינוי הגדרות ההתראות"], en: ["View on the site", "Change alert settings"], ar: ["عرض في الموقع", "تغيير إعدادات التنبيهات"] };
 function mail(locale: string, title: string, body: string, url: string) {
@@ -257,8 +302,8 @@ async function notify() {
 Deno.serve(async (req) => {
   const given = req.headers.get("x-agent-key");
   if (!given || given !== (await config("agent_key"))) return new Response("Forbidden", { status: 403 });
-  const { job } = await req.json().catch(() => ({}));
-  const run = ({ collect, translate, notify } as Record<string, () => Promise<{ stats: Record<string, unknown>; errors: string[] }>>)[job];
+  const { job, args } = await req.json().catch(() => ({}));
+  const run = ({ collect, translate, notify, outreach, leads } as Record<string, (args: never) => Promise<{ stats: Record<string, unknown>; errors: string[] }>>)[job];
   if (!run) return new Response("Unknown job", { status: 400 });
   const started = new Date();
   let stats: Record<string, unknown> = {}, errors: string[] = [];
