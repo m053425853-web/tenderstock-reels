@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, BadgeCheck, Bookmark, BookOpen, Building2, Car, Cpu, Factory, Flag, Hammer, HeartPulse, Info, Leaf, MapPin, Package, Share2, Shirt, Sofa, Users, UtensilsCrossed, Zap, Briefcase, MonitorSmartphone, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Bookmark, BookOpen, Building2, Car, Cpu, Factory, Flag, Hammer, HeartPulse, Ellipsis, Info, Leaf, MapPin, Package, Share2, Shirt, Sofa, Users, UtensilsCrossed, Zap, Briefcase, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { countryName, currencies, date, money, num } from "@/lib/i18n";
 import { db } from "@/lib/supabase";
 import { isVideo, type Listing } from "@/lib/types";
@@ -36,6 +36,11 @@ export function Countdown({ until, label }: { until: string; label: string }) {
   );
 }
 
+export function CardSkeleton() {
+  const { t } = useApp();
+  return <div className="card skeleton" role="status" aria-label={t.loading}><div className="card-body" aria-hidden><i className="sk big" /><i className="sk" /><i className="sk" /><i className="sk short" /><i className="sk cta-sk" /></div></div>;
+}
+
 function Media({ item, active }: { item: Listing; active: boolean }) {
   const [i, setI] = useState(0), video = useRef<HTMLVideoElement>(null);
   const order = [...item.media].sort((a, b) => Number(isVideo(b)) - Number(isVideo(a))), src = order[i];
@@ -48,7 +53,7 @@ function Media({ item, active }: { item: Listing; active: boolean }) {
     <div className="media">
       {isVideo(src) ? <video ref={video} key={src} src={src} muted loop playsInline preload={active ? "auto" : "metadata"} controls={false} />
         // eslint-disable-next-line @next/next/no-img-element -- user uploads are already compressed in the browser
-        : <img key={src} src={src} alt={`${item.title} ${i + 1}`} loading={active ? "eager" : "lazy"} />}
+        : <img key={src} src={src} alt={`${item.title} ${i + 1}`} loading={active ? "eager" : "lazy"} decoding="async" fetchPriority={active ? "high" : "low"} />}
       {order.length > 1 && <div className="dots">{order.map((m, n) => <button key={m} aria-label={`${n + 1}/${order.length}`} aria-current={n === i} onClick={() => setI(n)} />)}</div>}
     </div>
   );
@@ -56,7 +61,7 @@ function Media({ item, active }: { item: Listing; active: boolean }) {
 
 export function Card({ item, active = true, full = false, preview = false, onChange }: { item: Listing; active?: boolean; full?: boolean; preview?: boolean; onChange?: () => void }) {
   const { t, lang, cat, saved, interests, profile, company, needLogin, needCompany, toast, reload } = useApp(), router = useRouter();
-  const [sheet, setSheet] = useState<null | "bid" | "join" | "report">(null);
+  const [sheet, setSheet] = useState<null | "bid" | "join" | "report" | "more">(null);
   const [city, setCity] = useState(0);
   const [busy, run] = useAction();
   const Art = ART[item.category ?? "other"] ?? Package;
@@ -108,7 +113,7 @@ export function Card({ item, active = true, full = false, preview = false, onCha
       <div className="card-body">
         {item.type === "tender" && item.deadline && <Countdown until={item.deadline} label={t.toSubmit} />}
         {isGroup && item.join_deadline && <Countdown until={(joining ? item.join_deadline : item.deadline)!} label={joining ? t.toJoin : t.toSubmit} />}
-        <h2 dir={dir(translated ? lang : item.language)} lang={translated ? lang : item.language}>{title}</h2>
+        <h2 data-len={title.length > 130 ? "xl" : title.length > 65 ? "l" : undefined} dir={dir(translated ? lang : item.language)} lang={translated ? lang : item.language}>{full || preview ? title : <Link href={`/${lang}/listing/${item.id}`}>{title}</Link>}</h2>
         {translated && <p className="orig" dir={dir(item.language)} lang={item.language}>{item.title}</p>}
         {item.type === "stock" && <p className="price">{item.price !== null && item.currency ? <bdi>{money(item.price, item.currency, lang)}</bdi> : t.askPrice}</p>}
         {isGroup && (
@@ -138,11 +143,18 @@ export function Card({ item, active = true, full = false, preview = false, onCha
       </div>
       {!preview && (
         <div className="side">
-          {!own && <button onClick={toggleSave} disabled={busy} aria-pressed={isSaved}><Bookmark fill={isSaved ? "currentColor" : "none"} aria-hidden />{item.type === "stock" ? (isSaved ? t.saved : t.save) : isSaved ? t.following : t.follow}</button>}
-          <button onClick={share}><Share2 aria-hidden />{t.share}</button>
-          {!full && <Link href={`/${lang}/listing/${item.id}`}><Info aria-hidden />{t.details}</Link>}
-          {!own && <button onClick={() => !needLogin() && setSheet("report")}><Flag aria-hidden />{t.report}</button>}
+          {!own && <button onClick={toggleSave} disabled={busy} aria-pressed={isSaved} aria-label={`${item.type === "stock" ? t.save : t.follow}: ${title}`}><Bookmark fill={isSaved ? "currentColor" : "none"} aria-hidden />{item.type === "stock" ? (isSaved ? t.saved : t.save) : isSaved ? t.following : t.follow}</button>}
+          <button onClick={() => setSheet("more")} aria-haspopup="dialog" aria-label={`${t.more}: ${title}`}><Ellipsis aria-hidden />{t.more}</button>
         </div>
+      )}
+      {sheet === "more" && (
+        <Sheet title={t.more} onClose={() => setSheet(null)}>
+          <ul className="menu">
+            {!full && <li><Link href={`/${lang}/listing/${item.id}`}><Info aria-hidden />{t.details}</Link></li>}
+            <li><button onClick={() => { setSheet(null); share(); }}><Share2 aria-hidden />{t.share}</button></li>
+            {!own && <li><button onClick={() => !needLogin() && setSheet("report")}><Flag aria-hidden />{t.report}</button></li>}
+          </ul>
+        </Sheet>
       )}
       {sheet === "bid" && <BidSheet item={item} onClose={() => setSheet(null)} />}
       {sheet === "join" && <JoinSheet item={item} onClose={() => { setSheet(null); onChange?.(); }} />}

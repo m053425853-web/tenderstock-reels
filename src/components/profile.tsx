@@ -7,8 +7,8 @@ import { compress, upload } from "@/lib/media";
 import { db } from "@/lib/supabase";
 import type { Company, Prefs } from "@/lib/types";
 import { useApp } from "./session";
-import { Languages } from "./shell";
-import { Area, Chips, CountryPicker, Input, must, Private, Select, useAction, useCountryOptions } from "./ui";
+import { Languages, ThemeSwitch } from "./shell";
+import { Area, Chips, CountryPicker, Input, must, Private, Select, Sheet, useAction, useCountryOptions } from "./ui";
 
 export function ProfilePage() {
   const { t, lang, profile, prefs, company, email } = useApp();
@@ -16,11 +16,29 @@ export function ProfilePage() {
     <Private title={t.profile}>
       <div className="who"><div><b>{company?.name ?? profile?.display_name}</b><span dir="ltr">{email}</span></div><button className="btn ghost" onClick={() => db().auth.signOut()}>{t.logout}</button></div>
       <div className="quick"><Link className="btn ghost" href={`/${lang}/my`}>{t.mine}</Link><Link className="btn ghost" href={`/${lang}/insights`}>{t.market}</Link>{profile?.role === "admin" && <Link className="btn ghost" href={`/${lang}/admin`}>{t.admin}</Link>}</div>
-      <div className="only-mobile"><Languages /></div>
+      <div className="only-mobile prefs-row"><Languages /><ThemeSwitch /></div>
       {profile && <CompanyForm key={company?.id ?? "new"} company={company} />}
       {prefs && <PrefsForm key={JSON.stringify(prefs)} prefs={prefs} />}
+      {profile && profile.role !== "admin" && <DeleteAccount uid={profile.id} />}
     </Private>
   );
+}
+
+function DeleteAccount({ uid }: { uid: string }) {
+  const { t } = useApp(), [open, setOpen] = useState(false), [busy, run] = useAction();
+  const erase = () => run(async () => {
+    const files = db().storage.from("listing-media");
+    for (;;) {
+      const list = must(await files.list(uid, { limit: 100 })) ?? [];
+      if (!list.length) break;
+      must(await files.remove(list.map((f) => `${uid}/${f.name}`)));
+    }
+    must(await db().rpc("delete_my_account"));
+    await db().auth.signOut({ scope: "local" });
+    setOpen(false);
+  });
+  return <><button className="link danger" onClick={() => setOpen(true)}>{t.deleteAccount}</button>
+    {open && <Sheet title={t.deleteAccount} onClose={() => setOpen(false)}><p>{t.deleteWarn}</p><div className="row end"><button className="btn ghost" onClick={() => setOpen(false)}>{t.cancel}</button><button className="btn" disabled={busy} onClick={erase}>{t.deleteAccount}</button></div></Sheet>}</>;
 }
 
 const nil = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;

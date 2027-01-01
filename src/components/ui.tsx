@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { countries, countryName } from "@/lib/i18n";
 import { useApp } from "./session";
+import { LegalLinks } from "./shell";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => React.ReactNode }) {
   const id = useId();
@@ -67,7 +68,7 @@ export function useAction() {
 export const must = <T,>(r: { data: T; error: unknown }): T => { if (r.error) throw r.error; return r.data; };
 
 export function Page({ title, children, wide }: { title: string; children: React.ReactNode; wide?: boolean }) {
-  return <main className={`page${wide ? " wide" : ""}`}><h1>{title}</h1>{children}</main>;
+  return <main id="main" className={`page${wide ? " wide" : ""}`}><h1>{title}</h1>{children}<footer className="foot"><LegalLinks /></footer></main>;
 }
 
 // Shows children only to signed-in people

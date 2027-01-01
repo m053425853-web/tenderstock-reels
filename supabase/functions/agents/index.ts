@@ -209,6 +209,16 @@ async function linkTelegram(api: string) {
   return linked;
 }
 
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const OPEN: Record<string, [string, string]> = { he: ["לצפייה באתר", "שינוי הגדרות ההתראות"], en: ["View on the site", "Change alert settings"], ar: ["عرض في الموقع", "تغيير إعدادات التنبيهات"] };
+function mail(locale: string, title: string, body: string, url: string) {
+  const dir = locale === "en" ? "ltr" : "rtl", [open, settings] = OPEN[locale] ?? OPEN.he, prefs = `${SITE}/${locale}/profile`;
+  return {
+    text: `${body}\n\n${open}: ${url}\n\n${settings}: ${prefs}`,
+    html: `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f3f4f6;font-family:Arial,sans-serif;color:#15171c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:16px" cellpadding="0" cellspacing="0"><tr><td dir="${dir}" style="padding:28px;text-align:${dir === "rtl" ? "right" : "left"}"><p style="margin:0 0 20px;font-weight:bold" dir="ltr">TenderStock <span style="color:#b8410d">Reels</span></p><h1 style="margin:0 0 12px;font-size:22px;line-height:1.3">${esc(title)}</h1><p style="margin:0 0 24px;font-size:16px;line-height:1.5">${esc(body)}</p><a href="${esc(url)}" style="display:inline-block;padding:14px 24px;background:#ff6b2c;color:#14100d;font-weight:bold;text-decoration:none;border-radius:10px">${open}</a><p style="margin:28px 0 0;font-size:13px"><a href="${prefs}" style="color:#535965">${settings}</a></p></td></tr></table></td></tr></table></body></html>`,
+  };
+}
+
 async function notify() {
   const keys = await vapid(), errors: string[] = [], stats = { push: 0, telegram: 0, email: 0, linked: 0 };
   const tg = env("TELEGRAM_BOT_TOKEN"), resend = env("RESEND_API_KEY"), api = `https://api.telegram.org/bot${tg}`;
@@ -222,7 +232,7 @@ async function notify() {
     const i = ["he", "en", "ar"].indexOf(n.locale);
     const title = (MESSAGES[n.kind] ?? MESSAGES.match)[i], p = n.payload ?? {};
     const body = [p.name, p.title, p.count > 1 ? `+${p.count - 1}` : null, p.text].filter(Boolean).join(" · ");
-    const url = `${SITE}/${n.locale}/${p.thread ? `messages?t=${p.thread}` : n.listing_id ? `listing/${n.listing_id}` : "notifications"}`;
+    const url = `${SITE}/${n.locale}/${p.thread ? `messages?t=${p.thread}` : n.kind === "contact" ? "admin" : n.listing_id ? `listing/${n.listing_id}` : "notifications"}`;
     if (n.channels.includes("push")) {
       for (const s of await sql`select * from public.push_subscriptions where user_id = ${n.user_id}`) {
         try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url }), { vapidDetails: keys }); stats.push++; }
@@ -237,7 +247,7 @@ async function notify() {
       if (r.ok) stats.telegram++; else errors.push(`telegram ${r.status}`);
     }
     if (resend && n.email && n.channels.includes("email")) {
-      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${resend}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: env("MAIL_FROM") || "TenderStock Reels <onboarding@resend.dev>", to: n.email, subject: title, text: `${body}\n\n${url}` }) });
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${resend}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: env("MAIL_FROM") || "TenderStock Reels <onboarding@resend.dev>", to: n.email, subject: title, ...mail(n.locale, title, body, url) }) });
       if (r.ok) stats.email++; else errors.push(`email ${r.status}`);
     }
   }

@@ -1,6 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { TERMS_VERSION } from "@/lib/legal";
 import { db } from "@/lib/supabase";
 import { useApp } from "./session";
 import { Input, Page, useAction } from "./ui";
@@ -26,7 +28,7 @@ export function Login() {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) setMsg({ ok: false, text: explain(error.code, error.status) });
       } else if (mode === "signup") {
-        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/${lang}/profile`, data: { display_name: f.get("name"), role: f.get("role"), locale: lang } } });
+        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/${lang}/profile`, data: { display_name: f.get("name"), role: f.get("role"), locale: lang, terms: TERMS_VERSION } } });
         if (error) setMsg({ ok: false, text: explain(error.code, error.status) }); else if (!data.session) setMsg({ ok: true, text: t.checkMail });
       } else {
         const { error } = await auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/${lang}/login` });
@@ -51,6 +53,7 @@ export function Login() {
         </>}
         <Input label={t.email} name="email" type="email" required dir="ltr" autoComplete="email" />
         {mode !== "forgot" && <Input label={t.password} hint={mode === "signup" ? t.passHint : undefined} name="password" type="password" required dir="ltr" minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"} />}
+        {mode === "signup" && <label className="check agree"><input type="checkbox" required /><span>{t.agreeStart}<Link href={`/${lang}/terms`} target="_blank">{t.terms}</Link>{t.and}<Link href={`/${lang}/privacy`} target="_blank">{t.privacy}</Link></span></label>}
         {msg && <p className={msg.ok ? "ok" : "err"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
         <button className="btn" disabled={busy}>{mode === "signup" ? t.signup : mode === "forgot" ? t.send : t.login}</button>
         {mode === "login" && <button type="button" className="link" onClick={() => { setMode("forgot"); setMsg(null); }}>{t.forgot}</button>}

@@ -106,7 +106,7 @@ export function Notifications() {
     <Private title={t.alerts}>
       {push === "off" && <button className="btn" disabled={busy} onClick={enable}>{t.enablePush}</button>}{push === "no" && <p className="hint">{t.pushNo}</p>}{push === "on" && <p className="hint">{t.pushOn}</p>}
       {rows === null ? <p role="status">{t.loading}</p> : !rows.length ? <Empty text={t.noAlerts} /> : <ul className="list">{rows.map((n) => <li key={n.id} className={n.read_at ? "" : "new"}>
-        <Link href={`/${lang}/${n.payload.thread ? `messages?t=${n.payload.thread}` : n.kind === "deal" ? "my" : n.listing_id ? `listing/${n.listing_id}` : "my"}`}><b>{t[`n_${n.kind}` as Key] ?? t.alerts}</b><p dir="auto">{[n.payload.name, n.payload.title, n.payload.count && n.payload.count > 1 ? `+${n.payload.count - 1}` : null, n.payload.text].filter(Boolean).join(" · ")}</p><p className="meta">{date(n.created_at, lang)}</p></Link></li>)}</ul>}
+        <Link href={`/${lang}/${n.payload.thread ? `messages?t=${n.payload.thread}` : n.kind === "deal" ? "my" : n.kind === "contact" ? "admin" : n.listing_id ? `listing/${n.listing_id}` : "my"}`}><b>{t[`n_${n.kind}` as Key] ?? t.alerts}</b><p dir="auto">{[n.payload.name, n.payload.title, n.payload.count && n.payload.count > 1 ? `+${n.payload.count - 1}` : null, n.payload.text].filter(Boolean).join(" · ")}</p><p className="meta">{date(n.created_at, lang)}</p></Link></li>)}</ul>}
     </Private>
   );
 }
@@ -116,17 +116,19 @@ type Pending = L & { description: string | null; moderation_note: string | null;
 type Run = { id: number; agent: string; ok: boolean; stats: Record<string, unknown>; error: string | null; started_at: string };
 type Co = { id: string; name: string; kind: string; country_code: string; is_verified: boolean; verification_requested: boolean; website: string | null; owner: { id: string; display_name: string | null; blocked: boolean } | null };
 type G = { listing_id: string; target_quantity: number; current_quantity: number; participants_count: number; bidding_open: boolean; listing: L | null };
+type Contact = { id: string; name: string; email: string; topic: string; body: string; created_at: string };
 export function Admin() {
-  const { t, lang, profile, toast } = useApp(), [d, setD] = useState<{ stats: Stats; pending: Pending[]; runs: Run[]; companies: Co[]; groups: G[] } | null>(null), [busy, run] = useAction(), admin = profile?.role === "admin";
+  const { t, lang, profile, toast } = useApp(), [d, setD] = useState<{ stats: Stats; pending: Pending[]; runs: Run[]; companies: Co[]; groups: G[]; contacts: Contact[] } | null>(null), [busy, run] = useAction(), admin = profile?.role === "admin";
   const load = useCallback(async () => {
-    const [s, p, r, c, g] = await Promise.all([
+    const [s, p, r, c, g, q] = await Promise.all([
       db().rpc("admin_stats"),
       db().from("listings").select("id,title,type,status,deadline,description,moderation_note,media,company:companies(name)").eq("status", "pending").order("created_at"),
       db().from("agent_runs").select("id,agent,ok,stats,error,started_at").order("id", { ascending: false }).limit(12),
       db().from("companies").select("id,name,kind,country_code,is_verified,verification_requested,website,owner:users(id,display_name,blocked)").order("verification_requested", { ascending: false }).order("created_at", { ascending: false }).limit(100),
       db().from("group_tenders").select("listing_id,target_quantity,current_quantity,participants_count,bidding_open,listing:listings(id,title,type,status,deadline)").limit(50),
+      db().from("contact_requests").select("id,name,email,topic,body,created_at").eq("handled", false).order("created_at"),
     ]);
-    setD({ stats: s.data, pending: p.data as unknown as Pending[], runs: r.data as Run[], companies: c.data as unknown as Co[], groups: g.data as unknown as G[] });
+    setD({ stats: s.data, pending: p.data as unknown as Pending[], runs: r.data as Run[], companies: c.data as unknown as Co[], groups: g.data as unknown as G[], contacts: q.data as Contact[] });
   }, []);
   useEffect(() => { if (admin) load(); }, [admin, load]);
   const act = (fn: string, args: object) => run(async () => { must(await db().rpc(fn, args)); await load(); });
@@ -137,6 +139,7 @@ export function Admin() {
         <dl className="stats">{([["users", t.users], ["companies", t.companies], ["active", t.openNow], ["interests", t.interestsN], ["bids", t.bidsN], ["deals", t.dealsDone]] as const).map(([k, n]) => <div key={k}><dt>{n}</dt><dd>{num(d.stats?.[k] ?? 0, lang)}</dd></div>)}</dl>
         <h2>{t.review} ({d.pending?.length ?? 0})</h2>
         {!d.pending?.length ? <p className="hint">{t.empty}</p> : <ul className="list">{d.pending.map((l) => <li key={l.id}><div><Link href={`/${lang}/listing/${l.id}`}><b dir="auto">{l.title}</b></Link><p className="meta">{t[l.type]} · {l.company?.name} · {l.moderation_note}</p><p dir="auto" className="clamp">{l.description}</p></div><div className="acts"><button className="btn" disabled={busy} onClick={() => act("admin_moderate", { p_listing: l.id, p_approve: true })}>{t.approve}</button><button className="btn ghost" disabled={busy} onClick={() => act("admin_moderate", { p_listing: l.id, p_approve: false })}>{t.reject}</button></div></li>)}</ul>}
+        {!!d.contacts?.length && <><h2>{t.requests} ({d.contacts.length})</h2><ul className="list">{d.contacts.map((c) => <li key={c.id}><div><b>{c.name}</b><p className="meta">{t[`t_${c.topic}` as Key]} · <a href={`mailto:${c.email}`} dir="ltr">{c.email}</a> · {date(c.created_at, lang)}</p><p dir="auto">{c.body}</p></div><button className="btn ghost" disabled={busy} onClick={() => run(async () => { must(await db().from("contact_requests").update({ handled: true }).eq("id", c.id)); await load(); })}>{t.handled}</button></li>)}</ul></>}
         <h2>{t.agents}</h2>
         <div className="acts">{(["collect", "translate", "matching", "lifecycle", "notify"] as const).map((j) => <button key={j} className="btn ghost" disabled={busy} onClick={() => { act("admin_run", { p_job: j }); toast("started"); }}>{t[`a_${j}`]}</button>)}</div>
         <ul className="list">{d.runs?.map((r) => <li key={r.id}><div><b>{t[`a_${r.agent}` as Key] ?? r.agent}</b><p className="meta"><span className={`pill ${r.ok ? "active" : "rejected"}`}>{r.ok ? "OK" : "!"}</span>{date(r.started_at, lang)}</p><code dir="ltr">{JSON.stringify(r.stats)}{r.error && ` ${r.error}`}</code></div></li>)}</ul>

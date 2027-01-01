@@ -10,9 +10,11 @@ export async function compress(file: File, max = 1600): Promise<Blob> {
   c.width = Math.round(img.width * k);
   c.height = Math.round(img.height * k);
   c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.82));
+  const encode = (type: string) => new Promise<Blob | null>((r) => c.toBlob(r, type, 0.82));
+  let blob = await encode("image/webp");
+  if (blob?.type !== "image/webp") blob = await encode("image/jpeg"); // Safari cannot write WebP and would return a large PNG
   if (!blob) throw new Error("image encoding failed");
-  return blob; // Safari falls back to PNG here, which the bucket also accepts
+  return blob;
 }
 
 export async function upload(blob: Blob, userId: string): Promise<string> {

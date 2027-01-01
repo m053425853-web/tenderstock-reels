@@ -33,8 +33,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
   return (
-    <html lang={lang} dir={dirOf(lang)}>
-      <body><SessionProvider lang={lang} categories={await categories()}><div className="app"><Suspense fallback={<div className="nav" />}><Nav /></Suspense>{children}</div></SessionProvider></body>
+    <html lang={lang} dir={dirOf(lang)} data-theme="dark" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: 'try{if(localStorage.getItem("theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}' }} /></head>
+      <body><a className="skip" href="#main">{dictionaries[lang].skip}</a><SessionProvider lang={lang} categories={await categories()}><div className="app"><Suspense fallback={<div className="nav" />}><Nav /></Suspense>{children}</div></SessionProvider></body>
     </html>
   );
 }

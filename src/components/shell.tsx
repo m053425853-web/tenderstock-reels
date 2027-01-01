@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ChartNoAxesColumn, LayoutList, MessageCircle, Play, Plus, ShieldCheck, User } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, ChartNoAxesColumn, LayoutList, MessageCircle, Moon, Play, Plus, ShieldCheck, Sun, User } from "lucide-react";
 import { locales, dictionaries } from "@/lib/i18n";
 import { useApp } from "./session";
 
@@ -19,9 +20,25 @@ export function Nav() {
           <span className="nav-ic"><Icon aria-hidden />{href === "/notifications" && unread > 0 && <b className="dot">{unread > 9 ? "9+" : unread}</b>}</span>{label}
         </Link>
       ))}
-      <Languages />
+      <div className="rail-end"><ThemeSwitch /><Languages /><LegalLinks /></div>
     </nav>
   );
+}
+
+export function LegalLinks() {
+  const { lang, t } = useApp();
+  return <nav className="legal-links" aria-label={t.siteInfo}><Link href={`/${lang}/terms`}>{t.terms}</Link><Link href={`/${lang}/privacy`}>{t.privacy}</Link><Link href={`/${lang}/contact`}>{t.contact}</Link></nav>;
+}
+
+export function ThemeSwitch() {
+  const { t } = useApp(), [light, setLight] = useState(false);
+  useEffect(() => setLight(document.documentElement.dataset.theme === "light"), []);
+  const set = (v: boolean) => {
+    setLight(v);
+    document.documentElement.dataset.theme = v ? "light" : "dark";
+    try { localStorage.setItem("theme", v ? "light" : "dark"); } catch { /* private browsing: the choice lasts until the page closes */ }
+  };
+  return <div className="theme" role="group" aria-label={t.theme}><button type="button" aria-pressed={!light} onClick={() => set(false)}><Moon size={16} aria-hidden />{t.dark}</button><button type="button" aria-pressed={light} onClick={() => set(true)}><Sun size={16} aria-hidden />{t.light}</button></div>;
 }
 
 export function Languages() {

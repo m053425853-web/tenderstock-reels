@@ -4,6 +4,7 @@ import { db } from "@/lib/supabase";
 import type { Listing } from "@/lib/types";
 import { Card } from "./card";
 import { useApp } from "./session";
+import { LegalLinks } from "./shell";
 import { Empty, Page } from "./ui";
 
 export function ListingView({ id, initial }: { id: string; initial: Listing | null }) {
@@ -14,6 +15,6 @@ export function ListingView({ id, initial }: { id: string; initial: Listing | nu
     setChecked(true);
   }, [lang, id]);
   useEffect(() => { if (ready && (!initial || profile)) load(); }, [ready, profile, initial, load]);
-  if (item) return <main className="page single"><Card item={item} full onChange={load} /></main>;
+  if (item) return <main id="main" className="page single"><h1 className="sr">{t.details}</h1><Card item={item} full onChange={load} /><footer className="foot"><LegalLinks /></footer></main>;
   return <Page title={t.details}>{checked ? <Empty text={t.ended} /> : <p role="status">{t.loading}</p>}</Page>;
 }

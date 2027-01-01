@@ -1,10 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { domAnimation, LazyMotion, m, MotionConfig } from "motion/react";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { db } from "@/lib/supabase";
 import type { Listing, ListingType } from "@/lib/types";
-import { Card } from "./card";
+import { Card, CardSkeleton } from "./card";
 import { useApp } from "./session";
+import { LegalLinks } from "./shell";
 import { Input, Select, Sheet, useCountryOptions } from "./ui";
 
 type Filters = { q: string; type: "" | ListingType; country: string; category: string; urgent: boolean; min: string; max: string; city: string; stream: string; kashrut: string };
@@ -23,6 +25,7 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
     const mine = ++run.current;
     busy.current = true;
     setState("loading");
+    if (!offset) setItems([]);
     const { data, error } = await db().rpc("feed", {
       p_lang: lang, p_types: filters.type ? [filters.type] : null, p_country: filters.country || null, p_category: filters.category || null, p_urgent: filters.urgent,
       p_min: filters.min ? Number(filters.min) : null, p_max: filters.max ? Number(filters.max) : null, p_currency: prefs?.currency ?? "ILS",
@@ -68,21 +71,27 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
   const set = (k: keyof Filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setDraft({ ...draft, [k]: e.target.value });
 
   return (
-    <div className="feed-wrap">
-      <div className="feed-bar">
+    <LazyMotion features={domAnimation}><MotionConfig reducedMotion="user"><div className="feed-wrap">
+      <header className="feed-bar">
         <div className="tabs" role="group" aria-label={t.kind}>
-          {(["", "stock", "tender", "group"] as const).map((k) => <button key={k} aria-pressed={f.type === k} onClick={() => apply({ ...f, type: k })}>{k ? t[k] : t.all}</button>)}
+          {(["", "stock", "tender", "group"] as const).map((k) => <button key={k} aria-pressed={f.type === k} onClick={() => apply({ ...f, type: k })}>{k === "group" ? t.groupTab : k ? t[k] : t.all}</button>)}
         </div>
         <button className="icon" aria-label={`${t.filters}${count ? ` (${count})` : ""}`} onClick={() => { setDraft(f); setOpen(true); }}><SlidersHorizontal />{count > 0 && <b className="dot">{count}</b>}</button>
-      </div>
-      <main className="feed" ref={box} tabIndex={0} aria-label={t.feed} aria-busy={state === "loading"}
+      </header>
+      <main id="main" className="feed" ref={box} tabIndex={0} aria-label={t.feed} aria-busy={state === "loading"}
         onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowDown") { e.preventDefault(); step(1); } if (e.key === "ArrowUp") { e.preventDefault(); step(-1); } }}>
         <h1 className="sr">{t.tagline}</h1>
-        {items.map((it, i) => <div className="slot" data-i={i} key={it.id}>{Math.abs(i - active) < 4 && <Card item={it} active={i === active} onChange={() => load(f, 0)} />}</div>)}
-        {state !== "ok" && (
-          <div className="slot end"><p role="status">{state === "loading" ? t.loading : state === "error" ? t.loadError : items.length ? t.feedEnd : t.noResults}</p>
+        {items.map((it, i) => <div className="slot" data-i={i} key={it.id}>{Math.abs(i - active) < 3 && (
+          <m.div className="stage" initial={false} animate={{ scale: i === active ? 1 : 0.94, borderRadius: i === active ? 0 : 28 }} transition={{ type: "spring", stiffness: 260, damping: 30 }}>
+            <Card item={it} active={i === active} onChange={() => load(f, 0)} />
+          </m.div>
+        )}</div>)}
+        {state === "loading" && <div className="slot"><CardSkeleton /></div>}
+        {(state === "error" || state === "end") && (
+          <div className="slot end"><p role="status">{state === "error" ? t.loadError : items.length ? t.feedEnd : t.noResults}</p>
             {state === "error" && <button className="btn" onClick={() => load(f, items.length)}>{t.retry}</button>}
             {state === "end" && (items.length ? <button className="btn" onClick={() => box.current?.scrollTo({ top: 0 })}>{t.backTop}</button> : <button className="btn" onClick={() => apply(NONE)}>{t.clear}</button>)}
+            <LegalLinks />
           </div>
         )}
       </main>
@@ -98,6 +107,6 @@ export function Feed({ initial }: { initial: Listing[] | null }) {
           </form>
         </Sheet>
       )}
-    </div>
+    </div></MotionConfig></LazyMotion>
   );
 }

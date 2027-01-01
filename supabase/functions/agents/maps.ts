@@ -80,6 +80,7 @@ export const MESSAGES: Record<string, [string, string, string]> = {
   deal: ["הספק רשם עסקה איתך. אשר אותה", "A supplier recorded a deal with you. Please confirm it", "سجّل المورد صفقة معك. يرجى تأكيدها"],
   deadline: ["נשארו פחות מ-48 שעות להגשה", "Less than 48 hours left to submit", "بقي أقل من 48 ساعة للتقديم"],
   closed: ["המודעה שלך הסתיימה", "Your listing has ended", "انتهى إعلانك"],
+  contact: ["פנייה חדשה מהאתר", "New contact request", "رسالة تواصل جديدة"],
   approved: ["המודעה שלך אושרה", "Your listing was approved", "تمت الموافقة على إعلانك"],
   rejected: ["המודעה שלך לא אושרה", "Your listing was not approved", "لم تتم الموافقة على إعلانك"],
 };
