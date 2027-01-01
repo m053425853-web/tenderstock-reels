@@ -144,7 +144,7 @@ async function collect() {
     ["mr_gov_il", async () => store(await mrGov())],
   ];
   for (const [name, run] of sources) {
-    try { stats[name] = await run((args ?? {}) as never); } catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
+    try { stats[name] = await run(); } catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
   }
   return { stats, errors };
 }
@@ -307,7 +307,7 @@ Deno.serve(async (req) => {
   if (!run) return new Response("Unknown job", { status: 400 });
   const started = new Date();
   let stats: Record<string, unknown> = {}, errors: string[] = [];
-  try { ({ stats, errors } = await run()); } catch (e) { errors = [e instanceof Error ? e.message : String(e)]; }
+  try { ({ stats, errors } = await run((args ?? {}) as never)); } catch (e) { errors = [e instanceof Error ? e.message : String(e)]; }
   // notify runs every 5 minutes, so only runs that did something are logged
   if (job !== "notify" || errors.length || stats.processed || stats.linked) {
     await sql`insert into public.agent_runs (agent, ok, stats, error, started_at, finished_at) values (${job}, ${!errors.length}, ${sql.json(stats as never)}, ${errors.slice(0, 5).join("; ").slice(0, 1000) || null}, ${started}, now())`;
